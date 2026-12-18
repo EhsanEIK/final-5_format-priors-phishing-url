@@ -1,0 +1,231 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\renewcommand{\thesection}{\Roman{section}}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{algorithm}
+\usepackage[usenames, dvipsnames]{xcolor}
+\usepackage{algorithmic}
+\usepackage{colortbl}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{adjustbox}
+\usepackage{hyperref,graphicx,color,float}
+\definecolor{myblue}{RGB}{10, 150, 200}
+
+\usepackage{cite}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{comment}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\definecolor{highlightColor}{HTML}{E6FFE6}
+
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\fancypagestyle{firstpage}{
+  \fancyhf{} % Clear all header and footer fields
+  \fancyhead[L]{\small 2027 IEEE 3rd International Conference on Quantum Photonics, Artificial Intelligence, and Networking (QPAIN)
+ \\ 31 March - 03 April, Chittagong, Bangladesh}
+  \fancyfoot[L]{\small 979-8-3195-8067-2/27/\$31.00 \copyright2027 IEEE} % Left-align the footer
+  \renewcommand{\headrulewidth}{0pt} % Remove the header rule
+  \renewcommand{\footrulewidth}{0pt} % Remove the footer rule
+}
+
+\pagestyle{plain} % Apply plain style to other pages
+
+\title{Format Priors, Not Phishing Cues: Shortcut Learning in Transformer-Based Phishing URL Detection}
+
+% Fill in for the camera-ready version; keep anonymous if the review is double-blind.
+\author
+{\IEEEauthorblockN{Anonymous Authors}
+\IEEEauthorblockA{\textnormal{Affiliation withheld for review}}
+}
+
+\begin{document}
+\maketitle
+\thispagestyle{firstpage} % Apply the footer only on the first page
+
+\begin{abstract}
+Transformer classifiers for phishing URLs report ROC-AUC near 0.999 on the PhiUSIIL benchmark. We show that these scores mostly measure URL format. All 134{,}850 legitimate PhiUSIIL URLs are path-less \texttt{https://www.}\textit{host} home pages, so a one-line rule reaches 99.56\% accuracy. DistilBERT, DistilBERT-cased and BERT-base (three seeds each) learn this rule: they reach 0.9987--0.9988 AUC in distribution but only 0.62--0.75 AUC on PhreshPhish, and they label every legitimate deep link we tested as phishing. When the legitimate class is replaced by PhreshPhish URLs, or when a model is trained on PhreshPhish alone, the prior flips: DistilBERT then flags 77--92\% of legitimate home pages from unseen domains as phishing. A source-balanced mix classifies 97.6--99.9\% of legitimate home pages and deep links correctly and reaches 0.978 AUC on unseen domains, but it removes only the source shortcut, not the format shortcut: it still accepts 73\% of phishing URLs rewritten as bare home pages. Randomizing the scheme, the \texttt{www.} prefix and the presence of a path during training more than doubles detection of such rewrites (27\% to 63\%), at the cost of 7 points of accuracy on legitimate home pages. On host names alone, our best models separate legitimate home pages from home-rewritten phishing at 0.89 AUC. Except when trained on PhiUSIIL alone, DistilBERT beats a character n-gram baseline by a small but consistent 0.006--0.034 AUC (95\% confidence intervals over three seeds exclude zero). Integrated Gradients and LIME expose the format cues and pass a masking-based faithfulness test, but LIME is unstable across seeds. We release an evaluation protocol with domain-disjoint external tests, rewrites of unseen phishing and a format-only baseline.
+\end{abstract}
+
+\begin{IEEEkeywords}
+phishing detection, URL classification, DistilBERT, shortcut learning, dataset bias, explainability, generalization
+\end{IEEEkeywords}
+
+\section{Introduction}
+Phishing is a leading initial-access vector. URL-only classifiers are attractive because they can decide before a page is fetched. Fine-tuned transformers such as URLTran~\cite{urltran} and DistilBERT variants~\cite{bertphishfinder,vishwachetan,domurls} now report near-perfect scores, and PhiUSIIL~\cite{phiusiil} has become a common benchmark: untuned BERT-family models score 99.78--99.82\% on it~\cite{domurls}.
+
+In security, near-perfect benchmark scores are a warning sign~\cite{arp}. Shortcut learning, where a model uses a feature that separates the classes in one dataset but not in deployment~\cite{geirhos}, is a known failure mode, and phishing models are known to degrade across datasets~\cite{karapiperis,rashid}. Home-page bias in legitimate URL sets was reported by S\'anchez-Paniagua et al.~\cite{pilu}, and Karapiperis et al.~\cite{karapiperis} showed that benign URLs taken from popularity lists make phishing data separable by format. We ask two questions these works leave open: what a transformer trained on PhiUSIIL actually learns, and whether the problem goes away when the training data is changed.
+
+We make four contributions. First, we show that the PhiUSIIL legitimate class consists entirely of path-less home pages, and that transformers trained on it learn this format rather than phishing cues (Section~\ref{sec:indist}). Second, we show that the format prior is not specific to PhiUSIIL: its direction depends on how the training data is composed, and the common fix of borrowing legitimate URLs from another corpus reverses it instead of removing it (Section~\ref{sec:cross}). Third, we show that balancing the sources removes the source shortcut but not the format shortcut, and that randomizing the URL format during training trades legitimate-URL accuracy for detection of phishing disguised as a home page (Section~\ref{sec:rewrite}). Fourth, we provide a domain-disjoint evaluation protocol, measure the faithfulness and stability of explanations, and report the effect of hyperparameter search and the inference latency (Sections~\ref{sec:xai} and~\ref{sec:hpo}).
+
+\section{Literature Review}
+\begin{table*}[t]\centering
+\caption{Comparison with closely related work. Ext.\ test: evaluation on a dataset not used for training. Robust.: evaluation on perturbed or adversarial URLs. \checkmark: addressed; --: not addressed.}
+\label{tab:rw}\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lllccccl}\toprule
+Work & Model & Data & HPO & XAI & Ext.\ test & Robust. & Shortcut / bias analysis\\\midrule
+URLTran~\cite{urltran} & BERT/RoBERTa & Proprietary & -- & -- & -- & \checkmark & --\\
+TransURL~\cite{transurl} & Char-aware BERT & Several public & -- & -- & \checkmark & \checkmark & --\\
+DomURLs\_BERT~\cite{domurls} & BERT variants & Several incl.\ PhiUSIIL & -- & -- & -- & -- & --\\
+BERT-PhishFinder~\cite{bertphishfinder} & DistilBERT & Five datasets & \checkmark & -- & -- & -- & --\\
+Khaldi et al.~\cite{khaldi} & BERT & Public URL corpus & Optuna & -- & -- & -- & --\\
+Vishwachetan et al.~\cite{vishwachetan} & DistilBERT & Kaggle URLs & Optuna & LIME/SHAP & -- & \checkmark & --\\
+Rashid et al.~\cite{rashid} & LLMs & Several public & -- & LLM text & \checkmark & -- & --\\
+Ahamed et al.~\cite{ahamed} & ML/DL & PhiUSIIL & -- & SHAP & \checkmark & \checkmark & --\\
+S\'anchez-Paniagua et al.~\cite{pilu} & ML & PILU-90K & -- & -- & -- & -- & Home-page bias\\
+Karapiperis et al.~\cite{karapiperis} & ML & Open security datasets & -- & -- & \checkmark & -- & Benign-source format\\
+\textbf{This work} & DistilBERT, BERT & PhiUSIIL, PhreshPhish & Optuna (val.) & IG, LIME & \checkmark & \checkmark & Format prior, both directions\\
+\bottomrule\end{tabular}\end{table*}
+
+Table~\ref{tab:rw} summarizes the closest prior work.
+
+\textbf{Transformers for URLs.} URLTran fine-tuned BERT on URLs and reported detection rates at very low false-positive rates~\cite{urltran}. TransURL~\cite{transurl}, DomURLs\_BERT~\cite{domurls} and BERT-PhishFinder~\cite{bertphishfinder} study character-aware and domain-specific variants. Vishwachetan et al.~\cite{vishwachetan} combine DistilBERT, Optuna and LIME/SHAP, and found that Optuna-tuned settings performed worse than the defaults. Khaldi et al.~\cite{khaldi} tune BERT with Optuna over a nearly identical search space. A tuned, explainable DistilBERT for URLs is therefore not new; our contribution is the analysis of what such models learn.
+
+\textbf{Dataset bias and generalization.} Arp et al.~\cite{arp} list common pitfalls of machine learning in security, including sampling bias and spurious correlations. TESSERACT~\cite{tesseract} shows how temporal and spatial bias inflate malware results. S\'anchez-Paniagua et al.~\cite{pilu} showed that legitimate sets made only of home pages bias URL models, and built PILU-90K with legitimate login URLs instead. Karapiperis et al.~\cite{karapiperis} found that benign URLs from bare-domain popularity lists make phishing data separable by format, with accuracy falling from 100\% to 53.9\% across datasets. Ahamed et al.~\cite{ahamed} evaluate robustness, generalization and SHAP stability on PhiUSIIL; because their external tests also start from PhiUSIIL-trained models, the format artifact we describe applies to them as well, but they do not isolate it. Our work differs from these in three respects: we show that a transformer trained on PhiUSIIL learns the artifact, that the usual remedy of replacing the legitimate class \emph{reverses} the prior rather than removing it, and that even a source-balanced mix keeps a format prior, which we quantify on phishing rewritten as home pages. PhreshPhish~\cite{phreshphish} provides a recent, deduplicated corpus with base-rate-aware benchmarks; we use it as the second source.
+
+\textbf{Tokenization, LLMs and explanations.} Character- and byte-level models have been proposed for URLs~\cite{transurl,domurls}, but on PhiUSIIL they reach the same near-perfect scores as WordPiece models~\cite{domurls}. This fits the artifact we describe, because any tokenizer can see whether a URL has a path. LLMs have been used as few-shot URL classifiers that also explain their decisions~\cite{rashid}, but they are orders of magnitude slower than fine-tuned encoders. Post-hoc explanations can miss spurious correlations~\cite{adebayo}, and LIME is unstable across random seeds~\cite{burger}. Following ERASER~\cite{eraser}, we report comprehensiveness and sufficiency instead of single examples.
+
+\section{Methodology}
+\label{sec:data}
+\subsection{Data}
+\textbf{PhiUSIIL.} The dataset has 235{,}795 URLs, of which 134{,}850 are legitimate and 100{,}945 phishing~\cite{phiusiil}. We relabel phishing as the positive class. \emph{All} 134{,}850 legitimate URLs have the form \texttt{https://www.}\textit{host} with no path or query, compared with only 1.03\% of phishing URLs. The rule ``predict legitimate if and only if the URL has this form'' therefore reaches 99.56\% accuracy on the full dataset. The likely cause is that the legitimate class was collected from popular-domain lists and written as home-page URLs, the pattern reported in~\cite{pilu,karapiperis}. Table~\ref{tab:format} compares URL formats. In PhreshPhish, 91\% of legitimate URLs have a path, so in realistic data a path is normal rather than a sign of phishing.
+
+\begin{table}[t]\centering
+\caption{URL format statistics of the test sets: share with an \texttt{https} scheme, a \texttt{www.} prefix and a path or query beyond ``/'', and median length.}
+\label{tab:format}\scriptsize
+\begin{tabular}{lrcccc}\toprule
+Set & $n$ & https & www. & Path & Len.\\\midrule
+PhiUSIIL legitimate & 5{,}770 & 1.000 & 1.000 & 0.000 & 27\\
+PhiUSIIL phishing & 4{,}230 & 0.495 & 0.410 & 0.289 & 34\\
+PhreshPhish legitimate & 10{,}000 & 0.978 & 0.564 & 0.911 & 54\\
+PhreshPhish phishing & 10{,}000 & 0.850 & 0.162 & 0.535 & 38\\
+\bottomrule\end{tabular}\end{table}
+
+\subsection{Training views}
+E0 (raw), E1 (host-only) and E2 (grouped) use a 50{,}000-URL deduplicated PhiUSIIL sample with a 70/10/20 split (35k/5k/10k, seed 42). E1 removes the scheme, \texttt{www.} and path; E2 groups the split by registered domain (eTLD+1; 35.5k/5.4k/9.0k). E2-host is E2 with host-only input, the only PhiUSIIL view in which neither the URL format nor a shared domain can leak. E3 (cross-source, same split sizes) combines PhiUSIIL phishing with PhreshPhish legitimate URLs, a common way to repair an unrealistic legitimate class. P uses PhreshPhish only (17.5k training and 2.5k validation URLs per class, all from its training split). E4 (source-balanced) is the union of E0 and P (70k/10k), so both classes come from both corpora; this removes the shortcut ``which dataset does this URL look like?''. E4-norm uses the same URLs as E4 but, during training only, randomizes the scheme (\texttt{http}/\texttt{https}), adds or drops \texttt{www.} with probability 0.5 and drops the path with probability 0.3, so that URL format no longer predicts the label. E4-host is E4 with host-only input.
+
+\subsection{Test sets}
+All test sets are used once and never for model selection. Besides the in-distribution test splits, we use five external sets, all from data that no model was trained on. The \emph{PhreshPhish test set} holds 10k URLs per class from its test split; we report results after removing every URL whose registered domain occurs in the training data of the evaluated view (``unseen domains''). \emph{PhiUSIIL legitimate} is the 5{,}770 legitimate URLs of the E0 test split; it is external for E3 and P only. \emph{Legitimate home pages} are 2{,}000 PhreshPhish test legitimate hosts written as \texttt{https://www.}\textit{host}, and \emph{legitimate deep links} are 2{,}000 PhreshPhish test legitimate URLs with a real path. For both, we report only URLs whose registered domain is absent from the evaluated view's training data (993--1{,}920 URLs per view). Because writing an arbitrary host as \texttt{https://www.}\textit{host} can create URLs that never existed, we also report the subset of home pages whose host is itself a registered domain (1{,}310--1{,}460 URLs).
+
+\emph{Rewritten phishing} starts from 2{,}000 phishing URLs that no model saw in training: half are PhiUSIIL URLs outside our sample and half PhreshPhish test URLs outside the PhreshPhish test set, and none shares a registered domain with any training set. Each is rewritten as a \emph{home page} (\texttt{https://www.}\textit{host}), a \emph{brand subdomain} (\texttt{https://www.paypal.com.}\textit{host}) and a \emph{login path} (\texttt{https://}\textit{host}\texttt{/account/login/verify.php}). Because single templates are easy to memorize, we also build a \emph{varied} set of 8{,}000 rewrites of the same hosts: brand subdomains drawn from 15 brands, the same with one of 15 login-style paths, the host with one of the 15 paths, and free-hosting URLs on one of 8 services (e.g., \texttt{web.app}, \texttt{github.io}, \texttt{pages.dev}) with a random path. These rewrites probe format sensitivity; they are not an adaptive attack.
+
+\subsection{Threat model}
+The attacker controls the phishing URL but not the classifier. They can choose the scheme, the subdomain and the path, for example by serving the page from the root of a domain they registered. They have no access to model gradients.
+
+\subsection{Models and statistics}
+We fine-tune DistilBERT (uncased, max length 64), DistilBERT-cased (max length 128) and BERT-base (uncased, max length 64) with AdamW (learning rate $3\times10^{-5}$, weight decay 0.01, batch 32, 6\% warmup, 3 epochs, fp16), selecting the epoch by validation AUC, with seeds 0, 1 and 2. All three transformers are trained on E0--E2; all other views use DistilBERT. The baselines are the one-line rule; \emph{Char-LR}, a logistic regression on character 2--5-gram TF-IDF features; and \emph{Format-LR}, a logistic regression on coarse format features only (scheme, \texttt{www.}, path, query, length, digits, dots, top-level domain), which measures how much of a result format alone can explain. We report the mean $\pm$ standard deviation over seeds. For differences between DistilBERT and Char-LR, we compute 95\% confidence intervals with a 1{,}000-sample paired bootstrap over URLs, averaging DistilBERT's AUC over its three seeds in every sample. Besides AUC, we report the detection rate at a 1\% false-positive rate (TPR@1\%FPR), which needs no fixed threshold, and the precision at 1\% phishing prevalence at the 0.5 threshold. Truncation is rare: 2.9\% of the URLs in our explanation sample exceed 64 tokens.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}[font=\scriptsize,
+ b/.style={draw,rounded corners=2pt,align=center,minimum height=7mm,fill=gray!8,inner sep=2pt},
+ a/.style={-{Latex[length=1.4mm]},thick}]
+\node[b,text width=13mm] (d) at (0,0.55) {PhiUSIIL};
+\node[b,text width=13mm] (p) at (0,-0.55) {PhreshPhish};
+\node[b,text width=16mm] (v) at (2.05,0) {Views E0--E4,\\P, E4-norm\\(+ host-only)};
+\node[b,text width=15mm] (m) at (4.05,0) {Rule, Char-LR,\\Format-LR,\\transformers};
+\node[b,text width=17mm] (e) at (6.25,0.6) {5 external sets,\\unseen domains};
+\node[b,text width=17mm] (x) at (6.25,-0.6) {IG / LIME\\AOPC, stability};
+\draw[a] (d.east)--(v.west); \draw[a] (p.east)--(v.west);
+\draw[a] (v)--(m); \draw[a] (m.east)--(e.west); \draw[a] (m.east)--(x.west);
+\end{tikzpicture}
+\caption{Evaluation protocol. Model selection uses validation data only; test sets are used once.}
+\label{fig:protocol}\end{figure}
+
+\section{Results and Discussions}
+\subsection{In-distribution: the format explains the score}
+\label{sec:indist}
+\begin{table}[t]\centering
+\caption{In-distribution test results on PhiUSIIL views (transformers: mean over 3 seeds, std $\le$0.0003 AUC on E0/E2 and $\le$0.003 on host-only views).}
+\label{tab:main}\scriptsize\setlength{\tabcolsep}{2.6pt}\input{tab_main.tex}
+\end{table}
+
+On E0, all three transformers reach 0.9987--0.9988 AUC (Table~\ref{tab:main}). The one-line rule reaches 0.995 and Char-LR 0.998. Grouping the split by registered domain (E2) changes nothing, so the models are not memorizing domains; they are reading the format. Once the format is removed, the rule falls to chance. On E1, the transformers drop to 0.926--0.929 AUC. However, 11\% of the E1 phishing test URLs (5.5\% of unique hosts) also appear in its training data, so E1 still overestimates performance. On E2-host, where nothing can leak, DistilBERT reaches $0.900\pm0.002$ AUC (MCC 0.69) and Char-LR 0.866; the difference is $+0.034$ (95\% CI $[0.028, 0.040]$).
+
+\subsection{Cross-source generalization: the prior changes direction}
+\label{sec:cross}
+\begin{table*}[t]\centering
+\caption{Cross-source evaluation. DistilBERT: mean over 3 seeds ($\pm$ std for AUC); baselines are deterministic. AUC, TPR@1\%FPR and precision at 1\% phishing prevalence (0.5 threshold) are computed on PhreshPhish test URLs from unseen domains; legitimate home pages and deep links are also restricted to unseen domains. Brand sub.: \texttt{https://www.paypal.com.}\textit{host}. Varied: mean over the four varied rewrite types. --: no saved checkpoint.}
+\label{tab:cross}\scriptsize\setlength{\tabcolsep}{3pt}\input{tab_cross.tex}
+\end{table*}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{fig_priors.pdf}
+\caption{DistilBERT accuracy on legitimate URLs (left of the dotted line) and detection of rewritten phishing (right), mean$\pm$std over 3 seeds; legitimate sets from unseen domains. Each training mix encodes a different format prior.}
+\label{fig:priors}\end{figure}
+
+Table~\ref{tab:cross} and Fig.~\ref{fig:priors} show each training mix on the same test sets.
+
+\textbf{E0 learns ``path means phishing''.} On the full PhreshPhish test set, the three E0 transformers reach only 0.62--0.75 AUC (DistilBERT-cased $0.617\pm0.145$, DistilBERT $0.646\pm0.134$, BERT-base $0.749\pm0.076$); on unseen domains, DistilBERT reaches $0.655\pm0.096$. The large spread over seeds shows that nothing stable is learned beyond the format. E0 DistilBERT flags 100\% of legitimate deep links, detects 11.8\% of phishing at a 1\% false-positive rate, and misses 88\% of phishing URLs written as home pages.
+
+\textbf{E3 and P learn the reverse.} Replacing the legitimate class with PhreshPhish (E3) gives a much better external AUC ($0.972\pm0.002$). However, the E3 model flags 92.8\% of PhiUSIIL legitimate URLs and 91.7\% of legitimate home pages as phishing, and 92.2\% of the bare-domain subset. Its apparently excellent detection of home-rewritten phishing (99.1\%) is the same prior seen from the other side: it treats almost every path-less URL as phishing. Training on PhreshPhish alone (P) gives the best external AUC ($0.988\pm0.001$, TPR@1\%FPR 89.2\%), but it also flags 76.9\% of legitimate home pages, because only 9\% of PhreshPhish legitimate URLs lack a path. So even a carefully curated corpus carries a format prior. Format-LR on E3 already reaches 0.924 AUC on unseen domains, which confirms that a large part of what E3 learns is the format of each source. Char-LR inherits the reverse prior much less (97.6\% correct on legitimate home pages), so the transformer exploits the source cue more strongly than the n-gram model does.
+
+\textbf{E4 removes the source shortcut, not the format shortcut.} When both classes come from both corpora, DistilBERT classifies 99.9\% of PhiUSIIL legitimate URLs, 99.3\% of legitimate home pages (99.9\% of bare domains) and 97.6\% of legitimate deep links correctly. It keeps $0.978\pm0.001$ AUC on unseen PhreshPhish domains (0.989 on the full test set), with TPR@1\%FPR of 81.6\%. Its advantage over Char-LR on unseen domains is $+0.028$ AUC (95\% CI $[0.025, 0.031]$), compared with $+0.016$ $[0.013, 0.018]$ for E3 and $+0.010$ $[0.009, 0.012]$ for P. On the full test set the gaps are smaller ($+0.015$, $+0.006$, $+0.006$), all with intervals that exclude zero. Since PhiUSIIL legitimate URLs are still all home pages, however, \texttt{https://www.} remains evidence for ``legitimate'' within E4, as Section~\ref{sec:rewrite} shows.
+
+\textbf{Base rates.} At 1\% phishing prevalence, E4's 4.1\% false-positive rate at the 0.5 threshold gives a precision of only 0.18, and even at a 0.1\% false-positive rate it detects only 49.8\% of phishing. Any URL-only model therefore needs a calibrated threshold or a second stage, such as page content, before deployment.
+
+\subsection{Rewritten phishing: the remaining format prior}
+\label{sec:rewrite}
+Phishing written as a bare home page is the hard case for E4 (Table~\ref{tab:cross}). DistilBERT detects only 27.4\% of home rewrites (12.4\% of PhiUSIIL-sourced and 42.4\% of PhreshPhish-sourced URLs) and 43.3\% of brand-subdomain rewrites, while it detects 86.6\% of login-path rewrites. The varied rewrites confirm the pattern and are not an artifact of one template: across 15 brands E4 detects 39.8\% of brand subdomains, rising to 67.4\% when a login path is added; it detects 73.6\% of hosts with one of 15 login paths and 93.0\% of free-hosting URLs. The models that score higher on home rewrites (E3, P) do so only by misclassifying 77--92\% of legitimate home pages.
+
+\textbf{Format normalization.} E4-norm removes the format cue during training. It more than doubles detection of home rewrites (62.6\%) and brand subdomains (74.2\%) and raises login-path detection to 96.5\%, while still classifying 91.9\% of legitimate home pages and 96.2\% of legitimate deep links correctly. The price is a lower external AUC (0.970 vs.\ 0.978) and TPR@1\%FPR (72.4\% vs.\ 81.6\%), because part of E4's score came from the format of PhreshPhish URLs. Format normalization is thus a trade-off, not a free fix.
+
+\textbf{What a host name reveals.} A legitimate home page and a home-rewritten phishing URL differ only in the host name. DistilBERT trained on E4-host separates the hosts of these two sets at $0.887\pm0.002$ AUC (Char-LR 0.854) and detects 44.6\% of the phishing hosts at a 1\% false-positive rate; on all PhreshPhish hosts it reaches 0.957. Together with E2-host (0.900), this is an observed upper bound for our URL-only models on such inputs, not a hard limit: features outside the URL, such as domain age, certificates and page content, can exceed it.
+
+\begin{table}[t]\centering
+\caption{Example DistilBERT predictions (phishing probability, seed 0). L: legitimate, P: rewritten phishing.}
+\label{tab:examples}\scriptsize\setlength{\tabcolsep}{3pt}\input{tab_examples.tex}
+\end{table}
+
+Table~\ref{tab:examples} shows typical cases. E0 is certain that a news deep link on \texttt{aol.com} is phishing. E3 is confident that a university home page is phishing. E4 gets the legitimate URLs right but accepts home-rewritten phishing.
+
+\subsection{Explanations}
+\label{sec:xai}
+\begin{figure*}[t]\centering
+\includegraphics[width=0.9\textwidth]{fig_ig_tokens.pdf}
+\caption{Share of URLs (60 per panel) in which a token is among the three tokens with the highest Integrated Gradients attribution toward the predicted class. Top: E0; bottom: E4.}
+\label{fig:ig}\end{figure*}
+
+\begin{table}[t]\centering
+\caption{Explanation quality (240 URLs per model, seed 0). Comprehensiveness: drop in predicted-class probability when the top-$k$ tokens are replaced by \texttt{[MASK]}. Sufficiency: drop when only the top-$k$ tokens are kept. Both are averaged over $k=1..5$ (AOPC). Rand.: random token order.}
+\label{tab:xai}\scriptsize\setlength{\tabcolsep}{3pt}\input{tab_xai.tex}
+\end{table}
+
+We explain DistilBERT (seed 0) for E0, E3 and E4 on 60 URLs from each of four groups: PhiUSIIL legitimate, PhiUSIIL phishing, PhreshPhish phishing and legitimate deep links. We use Integrated Gradients (32 steps, padding baseline, attribution toward the predicted class) and LIME (500 samples over token positions). Removed tokens are replaced by \texttt{[MASK]} rather than deleted, so the input keeps its length and positions.
+
+For E0, \texttt{www} and \texttt{https} are among the top-3 IG tokens for every PhiUSIIL legitimate URL, and \texttt{/} for 95\% of legitimate deep links (Fig.~\ref{fig:ig}); the shortcut becomes directly visible. E4 still uses \texttt{www} and \texttt{https} as evidence for legitimate home pages, which explains why it accepts home-rewritten phishing, while its phishing evidence shifts to \texttt{http}, hosting fragments (\texttt{fire}, \texttt{web}) and top-level domains.
+
+The attributions are faithful (Table~\ref{tab:xai}): masking the top IG or LIME tokens lowers the predicted-class probability about 3--4 times (IG) and 3--5 times (LIME) more than masking random tokens. The gain over random order is significant for every model (IG: 0.12--0.26, LIME: 0.23--0.33; all 95\% bootstrap intervals above 0.10), and keeping only the top tokens preserves the prediction far better than keeping random ones. Because \texttt{[MASK]} tokens do not occur in training, these scores measure the model's response to partly out-of-distribution inputs and should be read comparatively. The attributions are not stable, however. LIME's top-5 tokens overlap across two random seeds with a Jaccard index of only 0.53--0.67, and LIME agrees with IG at 0.35--0.44, so a single LIME example, as is common in this literature, is weak evidence.
+
+\subsection{Hyperparameter search and latency}
+\label{sec:hpo}
+We ran Optuna on DistilBERT with E3 (TPE with median pruning, 36 trials of 2 epochs, validation AUC only) over learning rate, batch size, max length, weight decay, warmup ratio and dropout. Completed trials lie within 0.9979--0.9985 validation AUC against 0.9981 for the defaults, and the best configuration, retrained with three seeds, gives an external AUC of $0.9776\pm0.0027$ against $0.9772$ for the defaults. On a saturated in-distribution validation set, the search cannot distinguish configurations or reward generalization; consistent with~\cite{vishwachetan}, tuning brings no measurable gain, and the choice of training data matters far more.
+
+\begin{table}[t]\centering
+\caption{End-to-end inference latency (ms per URL, tokenization included, PhreshPhish URLs, max length 64).}
+\label{tab:lat}\scriptsize\input{tab_latency.tex}
+\end{table}
+
+\textbf{Latency.} Including tokenization, DistilBERT needs 6.4\,ms per URL at batch size 1 on a T4 GPU, 0.44\,ms in batches of 256 and 34\,ms on two CPU threads, about half the latency of BERT-base (Table~\ref{tab:lat}). Char-LR needs 0.5\,ms on one CPU thread at lower accuracy (0.950 vs.\ 0.978 AUC on unseen domains for E4). A practical design therefore uses Char-LR as an inline filter and DistilBERT as a batched second-stage scorer.
+
+\section{Discussion}
+\textbf{Format priors.} None of our training mixes produced a model that ignores URL format. Every mix encodes a prior about which URL shapes are legitimate, and its direction follows how the legitimate class was collected: home-page lists in PhiUSIIL teach ``path means phishing'', and crawled pages in PhreshPhish teach ``no path means phishing''. In-distribution scores cannot reveal either prior, because both appear as near-perfect accuracy. Transformers learn these priors at least as strongly as n-gram models. On E0, DistilBERT generalizes worse than Char-LR (0.655 vs.\ 0.699 AUC on unseen domains), and on E3 it inherits the reverse prior far more strongly. In the terms of Arp et al.~\cite{arp}, these are sampling bias (P1) and spurious correlations (P4).
+
+\textbf{Recommendations.} Before training, compare simple format statistics between classes; a Format-LR AUC far above chance on the training data means the benchmark rewards format. Report rule, n-gram and format-only baselines; test on legitimate home pages \emph{and} deep links from a source the model did not train on, with domains disjoint from training; report detection at a fixed false-positive rate with confidence intervals; and check explanations for faithfulness and stability.
+
+\textbf{Limitations.} E4 still contains PhiUSIIL's unrealistic legitimate class; a mix with realistic legitimate home pages, for example from a popularity list disjoint from training, is a natural next step. Our rewrites probe format sensitivity and are not adaptive. Views other than E0--E2 use DistilBERT only, the explanations use 60 URLs per group and one seed, we did not study temporal drift beyond PhreshPhish's own split, and precision at very low base rates remains poor for every model.
+
+\section{Conclusion}
+A transformer that scores 0.999 AUC on PhiUSIIL has mainly learned whether a URL has a path. Replacing the legitimate class with another corpus reverses this format prior instead of removing it. Balancing the sources fixes how legitimate URLs are classified and reaches 0.978 AUC on unseen domains at 6.4\,ms per URL, but phishing disguised as a home page still passes; randomizing the URL format during training more than doubles its detection at a modest cost on legitimate home pages. URL-only detectors should be evaluated on legitimate home pages and deep links from unseen domains, not only on in-distribution accuracy. Code, data splits and predictions are provided as anonymized supplementary material.
+
+\bibliographystyle{IEEEtran}
+\bibliography{Ref}
+\end{document}

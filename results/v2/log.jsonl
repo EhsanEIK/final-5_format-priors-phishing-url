@@ -1,0 +1,15 @@
+{"tag": "distilbert-base-uncased_L64_E0_s0", "val_auc": 0.9991297614218814, "train_min": 3.4107306679089864}
+{"tag": "distilbert-base-uncased_L64_E0_s1", "val_auc": 0.9991111602771325, "train_min": 3.408333118756612}
+{"tag": "distilbert-base-uncased_L64_E0_s2", "val_auc": 0.9988922075953308, "train_min": 3.389284610748291}
+{"tag": "distilbert-base-uncased_L64_E3_s0", "val_auc": 0.9981096484219756, "train_min": 3.5373660723368325}
+{"tag": "distilbert-base-uncased_L64_E3_s1", "val_auc": 0.9981049776499461, "train_min": 3.536017576853434}
+{"tag": "distilbert-base-uncased_L64_E3_s2", "val_auc": 0.9981936403751368, "train_min": 3.5279388427734375}
+{"tag": "distilbert-base-uncased_L64_E4_s0", "val_auc": 0.9983850046928239, "train_min": 6.960638507207235}
+{"tag": "distilbert-base-uncased_L64_E4_s1", "val_auc": 0.9983331572895698, "train_min": 6.956862314542135}
+{"tag": "distilbert-base-uncased_L64_E4_s2", "val_auc": 0.9982104095180324, "train_min": 6.961018510659536}
+{"tag": "distilbert-base-uncased_L64_P_s0", "val_auc": 0.99776232, "train_min": 3.541194224357605}
+{"tag": "distilbert-base-uncased_L64_P_s1", "val_auc": 0.9981424799999999, "train_min": 3.5278727650642394}
+{"tag": "distilbert-base-uncased_L64_P_s2", "val_auc": 0.99814624, "train_min": 3.5339436888694764}
+{"tag": "distilbert-base-uncased_L64_E2host_s0", "val_auc": 0.937465147072134, "train_min": 2.790707202752431}
+{"tag": "distilbert-base-uncased_L64_E2host_s1", "val_auc": 0.9352104876122344, "train_min": 2.800847848256429}
+{"tag": "distilbert-base-uncased_L64_E2host_s2", "val_auc": 0.9355209486213852, "train_min": 2.7863351305325827}

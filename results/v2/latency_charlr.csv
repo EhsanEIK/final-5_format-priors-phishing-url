@@ -1,0 +1,3 @@
+model,device,batch,ms_per_url
+Char-LR,cpu,1,0.5274003040030948
+Char-LR,cpu,256,0.09187288950124639

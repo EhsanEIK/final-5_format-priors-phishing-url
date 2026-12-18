@@ -1,0 +1,11 @@
+\begin{tabular}{lcccccccc}\toprule
+ & \multicolumn{2}{c}{E0 raw} & \multicolumn{2}{c}{E2 grouped} & \multicolumn{2}{c}{E1 host-only} & \multicolumn{2}{c}{E2-host}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Model & AUC & MCC & AUC & MCC & AUC & MCC & AUC & MCC\\\midrule
+DistilBERT & 0.9987 & 0.996 & 0.9989 & 0.996 & 0.9285 & 0.742 & 0.9003 & 0.690 \\
+DistilBERT-cased & 0.9988 & 0.996 & 0.9987 & 0.997 & 0.9262 & 0.738 & -- & -- \\
+BERT-base & 0.9988 & 0.996 & 0.9989 & 0.996 & 0.9282 & 0.748 & -- & -- \\
+\midrule
+Rule & 0.9950 & 0.991 & 0.9945 & 0.991 & 0.5000 & 0.000 & 0.5000 & 0.000 \\
+Char-LR & 0.9984 & 0.992 & 0.9986 & 0.991 & 0.9130 & 0.708 & 0.8663 & 0.615 \\
+\bottomrule\end{tabular}

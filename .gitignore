@@ -1,0 +1,5 @@
+data/phiusiil.csv
+data/*.parquet
+results/**/ckpt/
+__pycache__/
+*.pyc

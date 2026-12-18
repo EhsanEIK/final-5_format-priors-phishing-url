@@ -1,0 +1,1 @@
+{"id":"YOUR_KAGGLE_USERNAME/phish-v3","title":"phish-v3","code_file":"run_v3.py","language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"dataset_sources":["YOUR_KAGGLE_USERNAME/phish-views"],"kernel_sources":["YOUR_KAGGLE_USERNAME/phish-v2"],"competition_sources":[]}

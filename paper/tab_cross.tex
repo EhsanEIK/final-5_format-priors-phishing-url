@@ -1,0 +1,24 @@
+\begin{tabular}{llcccccccccc}\toprule
+ & & \multicolumn{3}{c}{PhreshPhish test, unseen domains} & \multicolumn{3}{c}{Legitimate, \% correct} & \multicolumn{4}{c}{Rewritten phishing, \% detected}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){9-12}
+Train & Model & AUC & TPR@1\%FPR & Prec.@1\% & PhiUSIIL & Home pages & Deep links & Home & Brand sub. & Login path & Varied\\\midrule
+E0 & DistilBERT & 0.655$\pm$0.096 & 11.8 & 0.009 & 100.0 & 99.5 & 0.0 & 11.8 & 22.6 & 100.0 & 81.5 \\
+ & Char-LR & 0.699 & 15.6 & 0.011 & 100.0 & 100.0 & 16.8 & 2.4 & 8.5 & 100.0 & 76.3 \\
+ & Format-LR & 0.671 & 15.7 & 0.009 & 100.0 & 100.0 & 0.0 & 3.8 & 5.3 & 100.0 & 76.3 \\
+\midrule
+E3 & DistilBERT & 0.972$\pm$0.002 & 86.7 & 0.306 & 7.2 & 8.3 & 99.0 & 99.1 & 98.8 & 80.6 & 78.4 \\
+ & Char-LR & 0.956 & 63.0 & 0.237 & 97.3 & 97.6 & 99.0 & 23.6 & 81.3 & 69.2 & 59.4 \\
+ & Format-LR & 0.924 & 46.2 & 0.081 & 86.4 & 92.8 & 96.6 & 46.9 & 93.0 & 17.2 & 66.1 \\
+\midrule
+P & DistilBERT & 0.988$\pm$0.001 & 89.2 & 0.231 & 24.3 & 23.1 & 97.8 & 95.3 & 92.6 & 89.0 & -- \\
+ & Char-LR & 0.977 & 73.5 & 0.172 & 97.3 & 97.5 & 97.4 & 27.9 & 54.9 & 85.0 & 64.6 \\
+ & Format-LR & 0.930 & 48.6 & 0.073 & 92.7 & 95.8 & 93.8 & 38.8 & 63.8 & 34.7 & 71.3 \\
+\midrule
+E4 & DistilBERT & 0.978$\pm$0.001 & 81.6 & 0.182 & 99.9 & 99.3 & 97.6 & 27.4 & 43.3 & 86.6 & 68.5 \\
+ & Char-LR & 0.950 & 62.6 & 0.107 & 100.0 & 100.0 & 95.5 & 5.5 & 13.6 & 86.4 & 65.2 \\
+ & Format-LR & 0.909 & 38.9 & 0.046 & 99.5 & 99.1 & 85.5 & 18.2 & 27.3 & 36.1 & 71.2 \\
+\midrule
+E4-norm & DistilBERT & 0.970$\pm$0.001 & 72.4 & 0.123 & 96.0 & 91.9 & 96.2 & 62.6 & 74.2 & 96.5 & 76.7 \\
+ & Char-LR & 0.949 & 60.5 & 0.104 & 94.0 & 92.2 & 94.7 & 57.5 & 72.2 & 99.5 & 74.9 \\
+ & Format-LR & 0.891 & 47.2 & 0.047 & 95.4 & 83.7 & 85.7 & 54.4 & 99.9 & 47.1 & 88.5 \\
+\bottomrule\end{tabular}
